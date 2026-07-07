@@ -58,11 +58,11 @@ class _StubService:
         )
 
 
-def _message(sender: str = "+1", text: str = "Hello") -> Message:
+def _message(sender: str = "+1", text: str = "Hello", timestamp: datetime | None = None) -> Message:
     return Message(
         sender=sender,
         text=text,
-        timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        timestamp=timestamp or datetime(2026, 1, 1, tzinfo=UTC),
         conversation_id=sender,
     )
 
@@ -142,3 +142,55 @@ async def test_router_propagates_receive_stream_failure() -> None:
 
     with pytest.raises(RuntimeError, match="stream died"):
         await Router(connector, service).run()  # type: ignore[arg-type]
+
+
+# --- transport-level filtering -------------------------------------------------
+
+
+async def test_router_drops_empty_message() -> None:
+    connector = _RecordingConnector([_message(text="")])
+    service = _StubService()
+
+    await Router(connector, service).run()  # type: ignore[arg-type]
+
+    assert service.calls == []  # never dispatched
+    assert connector.sent == []  # no reply
+
+
+async def test_router_drops_whitespace_only_message() -> None:
+    connector = _RecordingConnector([_message(text="   \n\t ")])
+    service = _StubService()
+
+    await Router(connector, service).run()  # type: ignore[arg-type]
+
+    assert service.calls == []
+    assert connector.sent == []
+
+
+async def test_router_drops_stale_message() -> None:
+    connector = _RecordingConnector([_message(text="hi")])  # old default timestamp
+    service = _StubService()
+
+    await Router(connector, service, max_message_age_seconds=60).run()  # type: ignore[arg-type]
+
+    assert service.calls == []  # dropped as stale
+
+
+async def test_router_keeps_fresh_message() -> None:
+    connector = _RecordingConnector([_message(text="hi", timestamp=datetime.now(UTC))])
+    service = _StubService()
+
+    await Router(connector, service, max_message_age_seconds=60).run()  # type: ignore[arg-type]
+
+    assert len(service.calls) == 1
+    assert len(connector.sent) == 1
+
+
+async def test_router_age_check_disabled_when_zero() -> None:
+    # max_message_age_seconds=0 disables freshness filtering entirely.
+    connector = _RecordingConnector([_message(text="hi")])  # old default timestamp
+    service = _StubService()
+
+    await Router(connector, service, max_message_age_seconds=0).run()  # type: ignore[arg-type]
+
+    assert len(service.calls) == 1

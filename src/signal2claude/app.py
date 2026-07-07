@@ -63,7 +63,11 @@ def build_application(config: Config) -> Application:
     provider = build_provider(config)
     repository = build_session_repository(config)
     service = build_conversation_service(config, provider, repository)
-    router = Router(connector, service)
+    router = Router(
+        connector,
+        service,
+        max_message_age_seconds=config.processing.max_message_age_seconds,
+    )
     return Application(connector, provider, router, repository, name=config.app.name)
 
 
