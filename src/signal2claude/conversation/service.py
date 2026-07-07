@@ -50,10 +50,17 @@ class ConversationService:
     async def handle(self, message: Message) -> Reply:
         """Process one inbound message and return the assistant's reply.
 
+        A recognised command (e.g. ``/new``) is handled first and short-circuits
+        the turn — it never reaches the provider.
+
         Raises:
             AIProviderError: if the provider cannot produce a reply. The session
                 is not persisted in that case, so the turn leaves no trace.
         """
+        command_reply = self._try_command(message)
+        if command_reply is not None:
+            return command_reply
+
         # 1. Load the session (new vs. resume).
         resolved = self._sessions.resolve(message.sender)
         logger.info(
@@ -82,5 +89,33 @@ class ConversationService:
         return Reply(
             recipient=message.sender,
             text=response.text,
+            conversation_id=message.conversation_id,
+        )
+
+    def _try_command(self, message: Message) -> Reply | None:
+        """Handle a recognised command, or return None to fall through to a turn.
+
+        Extraction trigger:
+
+        Replace this inline command handling with a CommandRegistry when:
+
+        1. a third built-in command is introduced, or
+        2. a command requires dependencies not already owned by
+           ConversationService.
+
+        Keep the extraction local to ConversationService.
+        """
+        if message.text.strip().lower() != "/new":
+            return None
+        cleared = self._sessions.reset(message.sender)
+        text = (
+            "Started a new conversation."
+            if cleared
+            else "There was no active conversation to reset."
+        )
+        logger.info("command /new from %s (cleared=%s)", message.sender, cleared)
+        return Reply(
+            recipient=message.sender,
+            text=text,
             conversation_id=message.conversation_id,
         )

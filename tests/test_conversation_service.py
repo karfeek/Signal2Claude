@@ -164,3 +164,63 @@ async def test_provider_error_on_resume_leaves_mapping_intact(
     after = repo.get("+1")
     assert after is not None
     assert after.claude_session_id == before.claude_session_id
+
+
+# --- /new command --------------------------------------------------------------
+
+
+async def test_new_command_resets_session_without_calling_provider(
+    repo: SqliteSessionRepository,
+) -> None:
+    provider = _StubProvider()
+    service = _service(repo, provider, ids=("sess-1",))
+    await service.handle(_message(sender="+1", text="hello"))  # establish a session
+    assert repo.get("+1") is not None
+    provider.requests.clear()
+
+    reply = await service.handle(_message(sender="+1", text="/new"))
+
+    assert repo.get("+1") is None  # session cleared
+    assert provider.requests == []  # provider never called for a command
+    assert "new conversation" in reply.text.lower()
+    assert reply.recipient == "+1"
+
+
+async def test_new_command_with_no_session_reports_nothing_to_reset(
+    repo: SqliteSessionRepository,
+) -> None:
+    provider = _StubProvider()
+    service = _service(repo, provider, ids=("sess-1",))
+
+    reply = await service.handle(_message(sender="+1", text="/new"))
+
+    assert provider.requests == []
+    assert "no active conversation" in reply.text.lower()
+
+
+async def test_new_command_is_case_insensitive_and_trimmed(
+    repo: SqliteSessionRepository,
+) -> None:
+    provider = _StubProvider()
+    service = _service(repo, provider, ids=("sess-1",))
+    await service.handle(_message(sender="+1", text="hello"))
+    provider.requests.clear()
+
+    await service.handle(_message(sender="+1", text="  /NEW  "))
+
+    assert repo.get("+1") is None  # still recognised as the reset command
+    assert provider.requests == []
+
+
+async def test_message_merely_containing_new_is_a_normal_turn(
+    repo: SqliteSessionRepository,
+) -> None:
+    provider = _StubProvider()
+    service = _service(repo, provider, ids=("sess-1",))
+
+    await service.handle(_message(sender="+1", text="please /new the thing"))
+
+    # Not a command: goes to the provider as an ordinary message.
+    assert len(provider.requests) == 1
+    assert provider.requests[0].prompt == "please /new the thing"
+    assert repo.get("+1") is not None
