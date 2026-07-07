@@ -1,7 +1,7 @@
 """Connector interface.
 
-Every message source/sink implements this interface so the core engine is
-decoupled from any specific transport (Signal, CLI, tests, ...).
+Every message source/sink implements this interface so the Router is decoupled
+from any specific transport (Signal, CLI, tests, ...).
 """
 
 from __future__ import annotations

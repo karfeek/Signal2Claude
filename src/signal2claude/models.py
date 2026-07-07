@@ -1,4 +1,5 @@
-"""Shared domain models used across connectors and the core engine."""
+"""Shared domain models exchanged between the transport (connectors, Router) and
+the ConversationService."""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ class Message(BaseModel):
 
 
 class Reply(BaseModel):
-    """An outbound reply produced by the core engine."""
+    """An outbound reply produced by the ConversationService."""
 
     recipient: str = Field(..., description="Where the reply should be delivered.")
     text: str = Field(..., description="Reply body.")
