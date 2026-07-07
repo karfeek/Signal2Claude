@@ -10,17 +10,22 @@ app:
   # Directory where rotating log files are written.
   log_dir: logs
 
-# Inbound/outbound message source. Signal is not implemented yet; the
-# placeholder connector is used until then.
+# Inbound/outbound message source. Use "signal" for real delivery (requires
+# signal-cli); "placeholder" is a no-op used for a dry run.
 connector:
   # One of: "placeholder", "signal"
   type: placeholder
   signal:
-    # Populated once the Signal connector is implemented. Prefer env vars for
-    # anything sensitive, e.g. account: ${SIGNAL_ACCOUNT}
+    # The bot's registered Signal number, e.g. "+15550000000". Prefer an env var
+    # for anything sensitive.
     account: ""
-    # Endpoint of a signal-cli / signal-cli-rest-api instance, if used.
+    # Reserved for a future signal-cli-rest-api backend; unused by the signal-cli
+    # subprocess connector.
     service_url: ""
+    # Name/path of the signal-cli binary on PATH.
+    signal_cli: signal-cli
+    # How often to poll signal-cli for new messages, in seconds.
+    poll_interval_seconds: 2
 
 # AI provider that generates replies.
 #

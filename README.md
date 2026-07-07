@@ -9,15 +9,17 @@ the sender.
 > with a **Claude Max subscription**. There is no API key, SDK, or endpoint
 > anywhere in the project. See [`docs/claude-code-cli.md`](docs/claude-code-cli.md).
 
-> **Status:** early scaffold. The architecture and interfaces are in place; the
-> Signal connector and the Claude Code provider are **not implemented yet**.
+> **Status:** working MVP. The Signal connector (signal-cli) and the Claude Code
+> provider are implemented; a Signal user can hold a real conversation with Claude.
+> Scope today is **1:1 text**.
 
-## Features (planned)
+## Features
 
-- Receive messages from Signal.
+- Receive 1:1 text messages from Signal (via signal-cli).
 - Generate replies with Claude via the Claude Code CLI, using configurable
-  prompt templates.
+  prompt templates; multi-turn context is kept by Claude Code's own session.
 - Send replies back to the original sender.
+- `/new` command to reset the conversation.
 - Configurable via a single `config.yaml`.
 - Structured, rotating logs under `logs/`.
 
@@ -96,6 +98,8 @@ Full design notes: [`docs/architecture.md`](docs/architecture.md),
 - Python 3.12+
 - The **Claude Code CLI** installed and logged in to a Claude Max subscription
   (the app shells out to it; it does not manage that credential).
+- For Signal delivery: **signal-cli** installed and on `PATH`, with the bot's
+  Signal account already registered or linked (the app shells out to it).
 
 ## Requirements
 
@@ -173,10 +177,42 @@ signal2claude --config config.yaml
 python -m signal2claude --config config.yaml
 ```
 
-The Signal connector is not implemented yet, so running the app today starts the
-placeholder connector (which yields no messages). The `ClaudeCodeProvider` **is**
-implemented — you can exercise it directly against the real CLI with the smoke
-test below.
+By default (`connector.type: placeholder`) the app starts a no-op connector that
+yields no messages — a harmless dry run. To talk to Claude over Signal, use the
+Signal connector below.
+
+## Running with Signal
+
+Signal delivery uses **signal-cli**: the app shells out to it to receive and send
+messages (no Anthropic API; no signal-cli-rest-api container required).
+
+**One-time setup**
+
+1. Install `signal-cli` and put it on your `PATH`.
+2. Register (or link) the Signal account the bot will use — see the signal-cli
+   docs. That account *is* the bot; users message its number.
+3. Log the Claude Code CLI in to your Claude Max subscription.
+
+**Configure** `config.yaml`:
+
+```yaml
+connector:
+  type: signal
+  signal:
+    account: "+15550000000"   # the bot's registered Signal number
+    signal_cli: signal-cli    # binary name/path (default)
+    poll_interval_seconds: 2  # how often to check for new messages
+```
+
+**Run**
+
+```bash
+signal2claude --config config.yaml
+```
+
+A Signal user who texts the bot's number now gets Claude's reply, with multi-turn
+context and the `/new` reset command. Scope today is **1:1 text** — group messages
+and attachments are ignored.
 
 ## Running the smoke test
 
