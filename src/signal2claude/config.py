@@ -22,6 +22,8 @@ class AppConfig(BaseModel):
 class SignalConfig(BaseModel):
     account: str = ""
     service_url: str = ""
+    # Name/path of the signal-cli binary on PATH.
+    signal_cli: str = "signal-cli"
 
 
 class ConnectorConfig(BaseModel):

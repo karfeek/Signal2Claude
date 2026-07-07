@@ -1,11 +1,22 @@
-"""Tests for the Signal connector — signal-cli envelope parsing."""
+"""Tests for the Signal connector — envelope parsing and signal-cli send."""
 
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, datetime
+from unittest.mock import patch
 
-from signal2claude.connectors.signal import envelope_to_message, parse_json_line
+import pytest
+
+from signal2claude.config import SignalConfig
+from signal2claude.connectors.signal import (
+    SignalCliError,
+    SignalConnector,
+    envelope_to_message,
+    parse_json_line,
+)
+from signal2claude.models import Reply
 
 
 def _envelope(
@@ -117,3 +128,76 @@ def test_missing_timestamp_falls_back_to_a_datetime() -> None:
     message = envelope_to_message(env)
     assert message is not None
     assert message.timestamp.tzinfo is not None  # tz-aware fallback
+
+
+# --- send via signal-cli -------------------------------------------------------
+
+
+def _connector(account: str = "+15550000000") -> SignalConnector:
+    return SignalConnector(SignalConfig(account=account, signal_cli="signal-cli"))
+
+
+def _completed(returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(
+        args=["signal-cli"], returncode=returncode, stdout="", stderr=stderr
+    )
+
+
+async def test_send_invokes_signal_cli_with_expected_argv() -> None:
+    reply = Reply(recipient="+15559990000", text="hi there", conversation_id="+1")
+    with patch("subprocess.run", return_value=_completed()) as run:
+        await _connector(account="+15550000000").send(reply)
+
+    argv = run.call_args.args[0]
+    assert argv == [
+        "signal-cli",
+        "-a",
+        "+15550000000",
+        "send",
+        "-m",
+        "hi there",
+        "+15559990000",
+    ]
+
+
+async def test_send_raises_on_nonzero_exit() -> None:
+    with (
+        patch("subprocess.run", return_value=_completed(returncode=1, stderr="boom")),
+        pytest.raises(SignalCliError, match="boom"),
+    ):
+        await _connector().send(Reply(recipient="+1", text="x", conversation_id="+1"))
+
+
+async def test_send_raises_on_timeout() -> None:
+    with (
+        patch(
+            "subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd="signal-cli", timeout=30),
+        ),
+        pytest.raises(SignalCliError, match="timed out"),
+    ):
+        await _connector().send(Reply(recipient="+1", text="x", conversation_id="+1"))
+
+
+# --- start (lifecycle checks) --------------------------------------------------
+
+
+async def test_start_raises_when_binary_missing() -> None:
+    with (
+        patch("shutil.which", return_value=None),
+        pytest.raises(SignalCliError, match="not found"),
+    ):
+        await _connector().start()
+
+
+async def test_start_raises_when_no_account() -> None:
+    with (
+        patch("shutil.which", return_value="/usr/bin/signal-cli"),
+        pytest.raises(SignalCliError, match="account"),
+    ):
+        await _connector(account="").start()
+
+
+async def test_start_succeeds_when_binary_and_account_present() -> None:
+    with patch("shutil.which", return_value="/usr/bin/signal-cli"):
+        await _connector().start()  # must not raise
