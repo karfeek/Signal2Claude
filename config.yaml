@@ -1,0 +1,50 @@
+# Signal2Claude configuration
+#
+# Values here are safe defaults. Secrets (API keys, tokens) should NOT be
+# committed — reference them via environment variables and load at runtime.
+
+app:
+  name: Signal2Claude
+  # One of: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_level: INFO
+  # Directory where rotating log files are written.
+  log_dir: logs
+
+# Inbound/outbound message source. Signal is not implemented yet; the
+# placeholder connector is used until then.
+connector:
+  # One of: "placeholder", "signal"
+  type: placeholder
+  signal:
+    # Populated once the Signal connector is implemented. Prefer env vars for
+    # anything sensitive, e.g. account: ${SIGNAL_ACCOUNT}
+    account: ""
+    # Endpoint of a signal-cli / signal-cli-rest-api instance, if used.
+    service_url: ""
+
+# AI provider that generates replies.
+#
+# Signal2Claude does NOT use the Anthropic API. Replies are produced by the
+# Claude Code CLI, authenticated through the local Claude Max subscription.
+# There is no API key or endpoint to configure.
+provider:
+  # One of: "claude_code"
+  type: claude_code
+  claude_code:
+    # Name/path of the Claude Code binary on PATH.
+    binary: claude
+    # Optional model passed through to the CLI (--model). Leave empty for default.
+    model: ""
+    # Prompt template (in prompts/) used as the system prompt.
+    system_prompt: default
+    # Hard limit for a single CLI invocation, in seconds.
+    timeout_seconds: 120
+    # Extra raw flags appended to every `claude` invocation.
+    extra_args: []
+
+# Message routing / processing behaviour.
+processing:
+  # Ignore messages older than this many seconds (0 disables the check).
+  max_message_age_seconds: 300
+  # Maximum number of prior turns kept as conversation context.
+  history_limit: 20
