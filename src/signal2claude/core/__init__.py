@@ -1,7 +1,11 @@
 """Core transport/dispatch layer.
 
-Reserved for the Router (the transport-only receive -> dispatch -> send loop).
-That loop currently lives in :class:`signal2claude.app.Application` until the
-Router is extracted; turn orchestration lives in
-:class:`signal2claude.conversation.ConversationService`.
+Houses the Router (the transport-only receive -> dispatch -> send loop; see
+ADR-0001). Turn orchestration lives in
+:class:`signal2claude.conversation.ConversationService`; process lifecycle in
+:class:`signal2claude.app.Application`.
 """
+
+from signal2claude.core.router import Router
+
+__all__ = ["Router"]

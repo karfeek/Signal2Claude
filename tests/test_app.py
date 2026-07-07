@@ -11,6 +11,7 @@ from signal2claude.app import Application, build_application
 from signal2claude.config import Config, SessionsConfig
 from signal2claude.connectors.base import Connector
 from signal2claude.conversation import ConversationService
+from signal2claude.core import Router
 from signal2claude.models import Message, Reply
 from signal2claude.providers import AIProvider, AIRequest, AIResponse
 from signal2claude.sessions.manager import SessionManager
@@ -80,8 +81,9 @@ async def test_application_end_to_end_replies_and_persists(tmp_path: Path) -> No
     provider = _StubProvider(text="Hi there")
     service = ConversationService(provider, sessions, system_prompt="SYS")
     connector = _OneShotConnector(_message(sender="+1", text="Hello"))
+    router = Router(connector, service)
 
-    app = Application(connector, provider, service, repository)
+    app = Application(connector, provider, router, repository)
     await app.run()
 
     # CLI request -> ConversationService -> provider -> response returned.

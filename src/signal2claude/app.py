@@ -15,6 +15,7 @@ import logging
 from signal2claude.config import Config
 from signal2claude.connectors import Connector, PlaceholderConnector
 from signal2claude.conversation import ConversationService
+from signal2claude.core import Router
 from signal2claude.prompts import load_prompt
 from signal2claude.providers import AIProvider, ClaudeCodeProvider
 from signal2claude.sessions import SessionRepository, SqliteSessionRepository
@@ -62,40 +63,41 @@ def build_application(config: Config) -> Application:
     provider = build_provider(config)
     repository = build_session_repository(config)
     service = build_conversation_service(config, provider, repository)
-    return Application(connector, provider, service, repository, name=config.app.name)
+    router = Router(connector, service)
+    return Application(connector, provider, router, repository, name=config.app.name)
 
 
 class Application:
-    """Runs the message loop over injected collaborators.
+    """Owns process lifecycle and drives the Router's transport loop.
 
-    Dependencies are injected (built by :func:`build_application`), so this class
-    owns runtime lifecycle only — not construction or business logic.
+    Dependencies are injected (built by :func:`build_application`). This class owns
+    runtime lifecycle only — construction lives in the composition root, transport
+    dispatch in the :class:`~signal2claude.core.Router`, and business logic in the
+    :class:`~signal2claude.conversation.ConversationService`.
     """
 
     def __init__(
         self,
         connector: Connector,
         provider: AIProvider,
-        service: ConversationService,
+        router: Router,
         repository: SessionRepository,
         *,
         name: str = "Signal2Claude",
     ) -> None:
         self._connector = connector
         self._provider = provider
-        self._service = service
+        self._router = router
         self._repository = repository
         self._name = name
 
     async def run(self) -> None:
-        """Start collaborators, process messages until stopped, then clean up."""
+        """Start collaborators, run the transport loop, then clean up."""
         await self._provider.start()
         await self._connector.start()
         logger.info("%s is running.", self._name)
         try:
-            async for message in self._connector.receive():
-                reply = await self._service.handle(message)
-                await self._connector.send(reply)
+            await self._router.run()
         finally:
             await self._connector.stop()
             await self._provider.stop()
