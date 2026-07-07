@@ -110,3 +110,29 @@ def test_users_are_independent(repo: SqliteSessionRepository) -> None:
     stored_b = repo.get("+15550000008")
     assert stored_a is not None and stored_a.claude_session_id == "id-a"
     assert stored_b is not None and stored_b.claude_session_id == "id-b"
+
+
+def test_reset_clears_existing_session(repo: SqliteSessionRepository) -> None:
+    manager = SessionManager(repo, id_factory=_sequential_ids("sess-1", "sess-2"))
+    manager.commit("+15550000009", "sess-1")
+
+    assert manager.reset("+15550000009") is True
+    assert repo.get("+15550000009") is None  # mapping cleared
+
+
+def test_reset_unknown_user_returns_false(repo: SqliteSessionRepository) -> None:
+    manager = SessionManager(repo)
+
+    assert manager.reset("+15550000010") is False
+
+
+def test_resolve_after_reset_mints_new_session(repo: SqliteSessionRepository) -> None:
+    manager = SessionManager(repo, id_factory=_sequential_ids("new-session"))
+    manager.commit("+15550000011", "old-session")
+
+    manager.reset("+15550000011")
+    resolved = manager.resolve("+15550000011")
+
+    assert resolved.is_new is True
+    assert resolved.session_id == "new-session"  # freshly minted
+    assert resolved.session_id != "old-session"  # not the cleared one

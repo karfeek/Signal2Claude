@@ -91,3 +91,14 @@ class SessionManager:
             return self._repository.create(signal_user_id, claude_session_id)
         logger.debug("commit user=%s -> update", signal_user_id)
         return self._repository.update(signal_user_id, claude_session_id)
+
+    def reset(self, signal_user_id: str) -> bool:
+        """Forget the user's session so their next message starts a new one.
+
+        Drops the stored mapping (if any). Returns ``True`` if a session was
+        cleared, ``False`` if there was nothing to reset. The next
+        :meth:`resolve` for this user will mint a fresh session.
+        """
+        removed = self._repository.delete(signal_user_id)
+        logger.debug("reset user=%s removed=%s", signal_user_id, removed)
+        return removed
