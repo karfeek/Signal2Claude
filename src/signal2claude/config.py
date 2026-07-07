@@ -24,6 +24,8 @@ class SignalConfig(BaseModel):
     service_url: str = ""
     # Name/path of the signal-cli binary on PATH.
     signal_cli: str = "signal-cli"
+    # How often to poll signal-cli for new messages, in seconds.
+    poll_interval_seconds: float = 2.0
 
 
 class ConnectorConfig(BaseModel):

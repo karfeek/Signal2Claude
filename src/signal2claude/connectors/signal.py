@@ -37,6 +37,7 @@ from signal2claude.models import Message, Reply
 logger = logging.getLogger(__name__)
 
 _SEND_TIMEOUT_SECONDS = 30
+_RECEIVE_TIMEOUT_SECONDS = 60
 
 
 class SignalCliError(RuntimeError):
@@ -107,6 +108,7 @@ class SignalConnector(Connector):
 
     def __init__(self, config: SignalConfig) -> None:
         self._config = config
+        self._stopped = False
 
     async def start(self) -> None:
         """Verify signal-cli is available and an account is configured (fail fast)."""
@@ -119,10 +121,23 @@ class SignalConnector(Connector):
             raise SignalCliError("No Signal account configured (set connector.signal.account).")
         logger.info("SignalConnector ready (account=%s).", self._config.account)
 
+    async def stop(self) -> None:
+        """Ask the receive loop to finish after its current poll."""
+        self._stopped = True
+
     async def receive(self) -> AsyncIterator[Message]:
-        # Implemented in the next commit (polling loop over `signal-cli receive`).
-        raise NotImplementedError("SignalConnector.receive is added in the following commit.")
-        yield  # pragma: no cover - keeps this an async generator
+        """Poll ``signal-cli receive`` and yield inbound 1:1 text messages.
+
+        Loops until :meth:`stop` is called (or the consumer stops iterating). A
+        transient signal-cli failure (non-zero exit or timeout) is logged and the
+        poll is retried, so one bad poll never ends the loop.
+        """
+        while not self._stopped:
+            for message in await self._receive_once():
+                yield message
+            if self._stopped:
+                break
+            await asyncio.sleep(self._config.poll_interval_seconds)
 
     async def send(self, reply: Reply) -> None:
         argv = [
@@ -150,3 +165,38 @@ class SignalConnector(Connector):
         if completed.returncode != 0:
             detail = (completed.stderr or "").strip()[:200]
             raise SignalCliError(f"signal-cli send exited {completed.returncode}: {detail}")
+
+    async def _receive_once(self) -> list[Message]:
+        """Run one `signal-cli receive` and parse its output into Messages.
+
+        A transient failure (timeout or non-zero exit) is logged and yields an
+        empty batch rather than raising, so the receive loop keeps polling.
+        """
+        argv = [
+            self._config.signal_cli,
+            "--output=json",
+            "-a",
+            self._config.account,
+            "receive",
+        ]
+        try:
+            completed = await asyncio.to_thread(
+                subprocess.run,
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=_RECEIVE_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning("signal-cli receive timed out; retrying")
+            return []
+        if completed.returncode != 0:
+            detail = (completed.stderr or "").strip()[:200]
+            logger.warning("signal-cli receive exited %s: %s", completed.returncode, detail)
+            return []
+        return [
+            message
+            for line in completed.stdout.splitlines()
+            if (message := parse_json_line(line)) is not None
+        ]

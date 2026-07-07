@@ -133,13 +133,17 @@ def test_missing_timestamp_falls_back_to_a_datetime() -> None:
 # --- send via signal-cli -------------------------------------------------------
 
 
-def _connector(account: str = "+15550000000") -> SignalConnector:
-    return SignalConnector(SignalConfig(account=account, signal_cli="signal-cli"))
+def _connector(account: str = "+15550000000", poll_interval: float = 2.0) -> SignalConnector:
+    return SignalConnector(
+        SignalConfig(account=account, signal_cli="signal-cli", poll_interval_seconds=poll_interval)
+    )
 
 
-def _completed(returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
+def _completed(
+    returncode: int = 0, stdout: str = "", stderr: str = ""
+) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(
-        args=["signal-cli"], returncode=returncode, stdout="", stderr=stderr
+        args=["signal-cli"], returncode=returncode, stdout=stdout, stderr=stderr
     )
 
 
@@ -201,3 +205,73 @@ async def test_start_raises_when_no_account() -> None:
 async def test_start_succeeds_when_binary_and_account_present() -> None:
     with patch("shutil.which", return_value="/usr/bin/signal-cli"):
         await _connector().start()  # must not raise
+
+
+# --- receive via signal-cli polling --------------------------------------------
+
+
+async def _collect(connector: SignalConnector, limit: int) -> list[str]:
+    texts: list[str] = []
+    async for message in connector.receive():
+        texts.append(message.text)
+        if len(texts) >= limit:
+            break
+    return texts
+
+
+async def test_receive_yields_parsed_messages() -> None:
+    stdout = "\n".join(json.dumps(_envelope(text=t, sender="+1")) for t in ("one", "two"))
+    with patch("subprocess.run", return_value=_completed(stdout=stdout)):
+        texts = await _collect(_connector(), limit=2)
+
+    assert texts == ["one", "two"]
+
+
+async def test_receive_skips_non_message_lines() -> None:
+    stdout = "\n".join(
+        [
+            json.dumps(_envelope(with_data=False)),  # receipt -> ignored
+            "not json at all",  # garbage -> ignored
+            json.dumps(_envelope(text="real", sender="+1")),
+        ]
+    )
+    with patch("subprocess.run", return_value=_completed(stdout=stdout)):
+        texts = await _collect(_connector(), limit=1)
+
+    assert texts == ["real"]
+
+
+async def test_receive_survives_nonzero_exit_and_keeps_polling() -> None:
+    good = _completed(stdout=json.dumps(_envelope(text="after failure", sender="+1")))
+    with patch("subprocess.run", side_effect=[_completed(returncode=1), good]):
+        texts = await _collect(_connector(poll_interval=0), limit=1)
+
+    assert texts == ["after failure"]
+
+
+async def test_receive_survives_timeout_and_keeps_polling() -> None:
+    good = _completed(stdout=json.dumps(_envelope(text="after timeout", sender="+1")))
+    timeout = subprocess.TimeoutExpired(cmd="signal-cli", timeout=60)
+    with patch("subprocess.run", side_effect=[timeout, good]):
+        texts = await _collect(_connector(poll_interval=0), limit=1)
+
+    assert texts == ["after timeout"]
+
+
+async def test_stop_ends_the_receive_loop() -> None:
+    connector = _connector(poll_interval=0)
+
+    def _run_then_stop(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        connector._stopped = True  # simulate stop() during the poll
+        return _completed(stdout="")
+
+    with patch("subprocess.run", side_effect=_run_then_stop):
+        texts = [message.text async for message in connector.receive()]
+
+    assert texts == []
+
+
+async def test_stop_sets_the_flag() -> None:
+    connector = _connector()
+    await connector.stop()
+    assert connector._stopped is True
