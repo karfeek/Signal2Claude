@@ -1,0 +1,119 @@
+"""Tests for the Signal connector — signal-cli envelope parsing."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+from signal2claude.connectors.signal import envelope_to_message, parse_json_line
+
+
+def _envelope(
+    text: str | None = "hello",
+    sender: str = "+15551230000",
+    ts: int = 1_700_000_000_000,
+    *,
+    group: bool = False,
+    with_data: bool = True,
+) -> dict[str, object]:
+    data: dict[str, object] = {"timestamp": ts}
+    if text is not None:
+        data["message"] = text
+    if group:
+        data["groupInfo"] = {"groupId": "abc"}
+    envelope: dict[str, object] = {
+        "source": sender,
+        "sourceNumber": sender,
+        "timestamp": ts,
+    }
+    if with_data:
+        envelope["dataMessage"] = data
+    return {"envelope": envelope, "account": "+15550000000"}
+
+
+# --- happy path ----------------------------------------------------------------
+
+
+def test_parses_one_to_one_text_message() -> None:
+    message = envelope_to_message(_envelope(text="hi there", sender="+15551230000"))
+
+    assert message is not None
+    assert message.sender == "+15551230000"
+    assert message.text == "hi there"
+    assert message.conversation_id == "+15551230000"  # 1:1
+    assert message.timestamp == datetime.fromtimestamp(1_700_000_000, tz=UTC)
+
+
+def test_sender_falls_back_to_source_when_source_number_missing() -> None:
+    env = _envelope(sender="+15551230000")
+    del env["envelope"]["sourceNumber"]  # type: ignore[index]
+
+    message = envelope_to_message(env)
+    assert message is not None
+    assert message.sender == "+15551230000"
+
+
+def test_parse_json_line_roundtrip() -> None:
+    line = json.dumps(_envelope(text="from a line"))
+    message = parse_json_line(line)
+    assert message is not None
+    assert message.text == "from a line"
+
+
+# --- ignored envelopes (return None) -------------------------------------------
+
+
+def test_group_message_is_ignored() -> None:
+    assert envelope_to_message(_envelope(group=True)) is None
+
+
+def test_non_data_message_is_ignored() -> None:
+    # e.g. a receipt or typing indicator: no dataMessage.
+    assert envelope_to_message(_envelope(with_data=False)) is None
+
+
+def test_attachment_only_message_is_ignored() -> None:
+    # dataMessage present but no text body.
+    assert envelope_to_message(_envelope(text=None)) is None
+
+
+def test_empty_or_whitespace_text_is_ignored() -> None:
+    assert envelope_to_message(_envelope(text="")) is None
+    assert envelope_to_message(_envelope(text="   \n")) is None
+
+
+def test_missing_envelope_is_ignored() -> None:
+    assert envelope_to_message({"account": "+15550000000"}) is None
+
+
+def test_missing_sender_is_ignored() -> None:
+    env = _envelope()
+    del env["envelope"]["sourceNumber"]  # type: ignore[index]
+    del env["envelope"]["source"]  # type: ignore[index]
+    assert envelope_to_message(env) is None
+
+
+# --- parse_json_line robustness ------------------------------------------------
+
+
+def test_blank_line_returns_none() -> None:
+    assert parse_json_line("") is None
+    assert parse_json_line("   ") is None
+
+
+def test_malformed_json_returns_none() -> None:
+    assert parse_json_line("not json at all") is None
+
+
+def test_non_object_json_returns_none() -> None:
+    assert parse_json_line("[1, 2, 3]") is None
+
+
+def test_missing_timestamp_falls_back_to_a_datetime() -> None:
+    env = _envelope()
+    del env["envelope"]["timestamp"]  # type: ignore[index]
+    env["envelope"]["dataMessage"].pop("timestamp")  # type: ignore[union-attr]
+
+    message = envelope_to_message(env)
+    assert message is not None
+    assert message.timestamp.tzinfo is not None  # tz-aware fallback
