@@ -1,5 +1,7 @@
-"""Core business logic: the engine that orchestrates the reply loop."""
+"""Core transport/dispatch layer.
 
-from signal2claude.core.engine import Engine
-
-__all__ = ["Engine"]
+Reserved for the Router (the transport-only receive -> dispatch -> send loop).
+That loop currently lives in :class:`signal2claude.app.Application` until the
+Router is extracted; turn orchestration lives in
+:class:`signal2claude.conversation.ConversationService`.
+"""

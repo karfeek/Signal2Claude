@@ -1,4 +1,12 @@
-"""Application wiring: build components from config and run the loop."""
+"""Application composition root and run loop.
+
+``build_application`` is the single composition root: it constructs the object
+graph from configuration and injects it into :class:`Application`. Nothing here
+holds business logic — turn orchestration lives in
+:class:`~signal2claude.conversation.ConversationService`.
+
+    CLI -> Application -> ConversationService -> SessionManager -> Provider -> Claude Code
+"""
 
 from __future__ import annotations
 
@@ -6,9 +14,11 @@ import logging
 
 from signal2claude.config import Config
 from signal2claude.connectors import Connector, PlaceholderConnector
-from signal2claude.core import Engine
+from signal2claude.conversation import ConversationService
 from signal2claude.prompts import load_prompt
 from signal2claude.providers import AIProvider, ClaudeCodeProvider
+from signal2claude.sessions import SessionRepository, SqliteSessionRepository
+from signal2claude.sessions.manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -32,30 +42,61 @@ def build_provider(config: Config) -> AIProvider:
     raise ValueError(f"Unknown provider type: {provider_type!r}")
 
 
-def build_engine(config: Config, provider: AIProvider) -> Engine:
-    """Instantiate the core engine with its provider and system prompt."""
+def build_session_repository(config: Config) -> SessionRepository:
+    """Instantiate the session persistence backend."""
+    return SqliteSessionRepository(config.sessions.db_path)
+
+
+def build_conversation_service(
+    config: Config, provider: AIProvider, repository: SessionRepository
+) -> ConversationService:
+    """Assemble the orchestration layer from its collaborators."""
+    sessions = SessionManager(repository)
     system_prompt = load_prompt(config.provider.claude_code.system_prompt)
-    return Engine(provider, system_prompt)
+    return ConversationService(provider, sessions, system_prompt)
+
+
+def build_application(config: Config) -> Application:
+    """Composition root: build the full object graph and inject it."""
+    connector = build_connector(config)
+    provider = build_provider(config)
+    repository = build_session_repository(config)
+    service = build_conversation_service(config, provider, repository)
+    return Application(connector, provider, service, repository, name=config.app.name)
 
 
 class Application:
-    """Owns the connector, provider, and engine and runs the message loop."""
+    """Runs the message loop over injected collaborators.
 
-    def __init__(self, config: Config) -> None:
-        self._config = config
-        self._connector = build_connector(config)
-        self._provider = build_provider(config)
-        self._engine = build_engine(config, self._provider)
+    Dependencies are injected (built by :func:`build_application`), so this class
+    owns runtime lifecycle only — not construction or business logic.
+    """
+
+    def __init__(
+        self,
+        connector: Connector,
+        provider: AIProvider,
+        service: ConversationService,
+        repository: SessionRepository,
+        *,
+        name: str = "Signal2Claude",
+    ) -> None:
+        self._connector = connector
+        self._provider = provider
+        self._service = service
+        self._repository = repository
+        self._name = name
 
     async def run(self) -> None:
-        """Start the connector and provider and process messages until stopped."""
+        """Start collaborators, process messages until stopped, then clean up."""
         await self._provider.start()
         await self._connector.start()
-        logger.info("%s is running.", self._config.app.name)
+        logger.info("%s is running.", self._name)
         try:
             async for message in self._connector.receive():
-                reply = await self._engine.handle(message)
+                reply = await self._service.handle(message)
                 await self._connector.send(reply)
         finally:
             await self._connector.stop()
             await self._provider.stop()
+            self._repository.close()

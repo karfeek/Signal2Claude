@@ -82,3 +82,6 @@ class SessionRepository(ABC):
     def delete(self, signal_user_id: str) -> bool:
         """Delete the mapping if present. Returns ``True`` if a row was removed."""
         raise NotImplementedError
+
+    def close(self) -> None:  # noqa: B027 - optional no-op lifecycle hook
+        """Release any resources (e.g. a database connection). No-op by default."""

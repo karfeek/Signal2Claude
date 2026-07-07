@@ -48,3 +48,9 @@ processing:
   max_message_age_seconds: 300
   # Maximum number of prior turns kept as conversation context.
   history_limit: 20
+
+# Session store: maps a Signal user to their Claude Code session id.
+# Only ids are stored here — Claude Code owns the conversation history.
+sessions:
+  # SQLite database file. Created automatically on first use.
+  db_path: sessions.db

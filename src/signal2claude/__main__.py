@@ -7,13 +7,15 @@ import asyncio
 import sys
 
 from signal2claude import __version__
-from signal2claude.app import Application
+from signal2claude.app import build_application
 from signal2claude.config import load_config
 from signal2claude.logging_setup import setup_logging
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="signal2claude", description="Relay Signal messages to Claude.")
+    parser = argparse.ArgumentParser(
+        prog="signal2claude", description="Relay Signal messages to Claude."
+    )
     parser.add_argument(
         "-c",
         "--config",
@@ -30,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(args.config)
     setup_logging(config.app.log_level, config.app.log_dir)
 
-    app = Application(config)
+    app = build_application(config)
     try:
         asyncio.run(app.run())
     except KeyboardInterrupt:

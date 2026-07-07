@@ -60,6 +60,17 @@ class ProcessingConfig(BaseModel):
     history_limit: int = 20
 
 
+class SessionsConfig(BaseModel):
+    """Session store settings.
+
+    Only the ``signal_user_id -> claude_session_id`` mapping is persisted here;
+    Claude Code owns the conversation history.
+    """
+
+    # SQLite database file; created automatically on first use.
+    db_path: Path = Path("sessions.db")
+
+
 class Config(BaseModel):
     """Top-level application configuration."""
 
@@ -67,6 +78,7 @@ class Config(BaseModel):
     connector: ConnectorConfig = Field(default_factory=ConnectorConfig)
     provider: ProviderConfig = Field(default_factory=ProviderConfig)
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
+    sessions: SessionsConfig = Field(default_factory=SessionsConfig)
 
 
 def load_config(path: str | Path) -> Config:
