@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 
 from signal2claude.config import Config
-from signal2claude.connectors import Connector, PlaceholderConnector
+from signal2claude.connectors import Connector, PlaceholderConnector, SignalConnector
 from signal2claude.conversation import ConversationService
 from signal2claude.core import Router
 from signal2claude.prompts import load_prompt
@@ -30,8 +30,7 @@ def build_connector(config: Config) -> Connector:
     if connector_type == "placeholder":
         return PlaceholderConnector()
     if connector_type == "signal":
-        # TODO: return SignalConnector(config.connector.signal) once implemented.
-        raise NotImplementedError("The Signal connector is not implemented yet.")
+        return SignalConnector(config.connector.signal)
     raise ValueError(f"Unknown connector type: {connector_type!r}")
 
 

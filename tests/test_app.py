@@ -7,8 +7,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from signal2claude.app import Application, build_application
-from signal2claude.config import Config, SessionsConfig
+from signal2claude.app import Application, build_application, build_connector
+from signal2claude.config import Config, ConnectorConfig, SessionsConfig
+from signal2claude.connectors import PlaceholderConnector, SignalConnector
 from signal2claude.connectors.base import Connector
 from signal2claude.conversation import ConversationService
 from signal2claude.core import Router
@@ -106,6 +107,15 @@ async def test_application_end_to_end_replies_and_persists(tmp_path: Path) -> No
         verify.close()
     assert stored is not None
     assert stored.claude_session_id == "sess-1"
+
+
+def test_build_connector_returns_signal_connector() -> None:
+    config = Config(connector=ConnectorConfig(type="signal"))
+    assert isinstance(build_connector(config), SignalConnector)
+
+
+def test_build_connector_returns_placeholder_by_default() -> None:
+    assert isinstance(build_connector(Config()), PlaceholderConnector)
 
 
 async def test_build_application_composition_root_runs(tmp_path: Path) -> None:
