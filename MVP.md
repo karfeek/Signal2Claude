@@ -19,6 +19,8 @@ chat. One user, one message at a time, one daemon. Nothing else.
 - Send that reply back to the **same sender**.
 - Keep multi-turn context by mapping `signal_user_id → claude_session_id` in
   **SQLite** and using `--resume`; **Claude Code owns the history**.
+- Support the **`/new`** command to reset the conversation (start a fresh Claude
+  session on the next message).
 - Run as **one long-lived daemon**, **one message at a time**.
 - Configuration via `config.yaml`; structured logs under `logs/` (no message bodies
   at INFO).
@@ -26,7 +28,8 @@ chat. One user, one message at a time, one daemon. Nothing else.
 ## Non-goals (explicitly out of scope for v0.1)
 
 - Group chats, attachments, images, voice/transcription, reactions, receipts.
-- Commands (`/new`, `/help`), moderation, memory, custom system-prompt management.
+- Commands beyond `/new` (e.g. `/help`, `/status`), moderation, memory, custom
+  system-prompt management.
 - Streaming replies, multiple simultaneous users, concurrency, queues, workers,
   Redis, multiprocessing.
 - Rate-limit governance / backoff / fairness.
