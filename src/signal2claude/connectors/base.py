@@ -15,10 +15,10 @@ from signal2claude.models import Message, Reply
 class Connector(ABC):
     """Abstract base for message connectors."""
 
-    async def start(self) -> None:
+    async def start(self) -> None:  # noqa: B027 - optional no-op lifecycle hook
         """Perform any setup (open connections, authenticate, ...)."""
 
-    async def stop(self) -> None:
+    async def stop(self) -> None:  # noqa: B027 - optional no-op lifecycle hook
         """Release resources held by the connector."""
 
     @abstractmethod
