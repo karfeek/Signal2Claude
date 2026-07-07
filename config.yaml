@@ -46,8 +46,6 @@ provider:
 processing:
   # Ignore messages older than this many seconds (0 disables the check).
   max_message_age_seconds: 300
-  # Maximum number of prior turns kept as conversation context.
-  history_limit: 20
 
 # Session store: maps a Signal user to their Claude Code session id.
 # Only ids are stored here — Claude Code owns the conversation history.

@@ -57,7 +57,6 @@ class ProviderConfig(BaseModel):
 
 class ProcessingConfig(BaseModel):
     max_message_age_seconds: int = 300
-    history_limit: int = 20
 
 
 class SessionsConfig(BaseModel):
